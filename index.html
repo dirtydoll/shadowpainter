@@ -1,16 +1,164 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wall Shadow Lamp</title><style>
-:root{color-scheme:dark;--bg:#121416;--card:#1e2226;--line:#454d55;--text:#f5f7f8;--muted:#adb5bd;--accent:#ef5350}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif}main{max-width:1180px;margin:auto;padding:25px 18px}h1{margin:0}.note{color:var(--muted)}.layout{display:grid;grid-template-columns:305px 1fr;gap:17px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:15px}.form{display:grid;gap:11px}label{display:grid;gap:4px;font-size:13px;color:var(--muted)}input,button{font:inherit}input[type=number]{background:#101214;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:8px}input[type=range]{width:100%;accent-color:var(--accent)}button{padding:8px;background:#2a3036;color:var(--text);border:1px solid var(--line);border-radius:7px;cursor:pointer}.scene{position:relative;aspect-ratio:3/2;background:#fafaf7;border-radius:9px;overflow:hidden}.scene canvas{width:100%;height:100%;display:block}.box{position:absolute;left:50%;top:50%;translate:-50% -50%;width:22%;aspect-ratio:1;background:#282c30;border:3px solid #777f85;box-shadow:0 0 0 4px #151719;display:grid;place-items:center}.box i{width:32%;aspect-ratio:1;border-radius:50%;background:#e53935;box-shadow:0 0 16px 7px #e53935}.box small{position:absolute;top:calc(100% + 7px);white-space:nowrap;color:#34383c}.panels{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.panel h3{font-size:13px;margin:0 0 6px}.panel canvas{width:100%;aspect-ratio:3/2;border:3px solid #777f85;background:#cfd3d6;border-radius:7px}.actions{display:grid;gap:5px;margin-top:6px}.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.facts b{font-size:17px;display:block}.warn{color:#ffd28b}@media(max-width:780px){.layout{grid-template-columns:1fr}.panels{grid-template-columns:repeat(2,1fr)}.facts{grid-template-columns:1fr}}
-</style><body><main><h1>Wall Shadow Lamp</h1><p class="note">Картинка закреплена на стене. Зазор корпуса и положение LED меняют только раскрой четырёх стенок — рисунок на стене не смещается.</p><div class="layout"><aside class="card form"><label>Картинка / силуэт<input id="file" type="file" accept="image/*"></label><button id="demo">Демо-силуэт</button><label>Внутренний квадрат корпуса, мм<input id="body" type="number" value="120" min="50" max="220"></label><label>Глубина стенок, мм<input id="depth" type="number" value="80" min="30" max="180"></label><label>Зазор корпуса от стены <b id="gapOut">40 мм</b><input id="gap" type="range" min="30" max="50" value="40"></label><label>LED внутри корпуса от задней стенки <b id="carriageOut">20 мм</b><input id="carriage" type="range" min="8" max="35" value="20"></label><label>Смещение рисунка X <b id="xOut">0 мм</b><input id="x" type="range" min="-120" max="120" value="0"></label><label>Смещение рисунка Y <b id="yOut">0 мм</b><input id="y" type="range" min="-120" max="120" value="0"></label><label>Поле проекции, мм<input id="field" type="number" value="360" min="180" max="600"></label><label>Детализация <b id="cellOut">1 мм</b><input id="cell" type="range" min=".5" max="3" step=".5" value="1"></label><label>Контраст <b id="thrOut">128</b><input id="thr" type="range" min="20" max="235" value="128"></label><p class="note warn">Суммарная дистанция источника: <b id="totalOut">60 мм</b>. Именно она используется для обратного расчёта панелей.</p></aside><section style="display:grid;gap:17px"><div class="card"><div class="scene"><canvas id="view"></canvas><div class="box"><i></i><small>корпус, LED и БП внутри</small></div></div><p class="note">Превью — зафиксированная картина на стене.</p></div><div class="card"><div class="panels" id="panels"></div></div><div class="card facts"><div><b id="housingOut">120 × 120 мм</b><span class="note">внутри корпуса</span></div><div><b id="panelOut">120 × 80 мм</b><span class="note">каждая стенка</span></div><div><b>4 стенки</b><span class="note">верх / право / низ / лево</span></div></div></section></div></main><script>
-const $=id=>document.getElementById(id),names=['верхняя','правая','нижняя','левая'];let image=null;const host=$('panels');host.innerHTML=names.map((n,i)=>`<div class="panel"><h3>${i+1}. ${n}</h3><canvas id="p${i}"></canvas><div class="actions"><button data-svg="${i}">SVG для ЧПУ</button><button data-scad="${i}">OpenSCAD</button></div></div>`).join('');
-function V(){let gap=+$('gap').value,car=+$('carriage').value;return{a:+$('body').value,d:+$('depth').value,gap,car,L:gap+car,f:+$('field').value,c:+$('cell').value,q:+$('thr').value,dx:+$('x').value,dy:+$('y').value}}function demo(){let c=document.createElement('canvas');c.width=c.height=600;let g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,600,600);g.fillStyle='#111';g.beginPath();g.arc(465,115,72,0,7);g.fill();g.beginPath();g.moveTo(0,520);g.lineTo(145,315);g.lineTo(230,520);g.lineTo(340,195);g.lineTo(485,520);g.lineTo(600,305);g.lineTo(600,600);g.lineTo(0,600);g.fill();g.beginPath();g.arc(250,370,35,0,7);g.fill();g.fillRect(214,405,72,110);g.fillRect(200,505,25,95);g.fillRect(274,505,25,95);image=c;draw()}
-function D(){let z=V(),n=Math.round(z.f/z.c),m=Array.from({length:n},()=>Array(n).fill(false));if(!image)return{z,n,m};let cv=document.createElement('canvas');cv.width=image.width;cv.height=image.height;let g=cv.getContext('2d');g.drawImage(image,0,0);let d=g.getImageData(0,0,cv.width,cv.height).data,s=Math.min(cv.width/n,cv.height/n),ox=(cv.width-n*s)/2,oy=(cv.height-n*s)/2;for(let y=0;y<n;y++)for(let x=0;x<n;x++){let px=Math.floor(ox+(x+.5-z.dx/z.c)*s),py=Math.floor(oy+(y+.5-z.dy/z.c)*s);if(px<0||py<0||px>=cv.width||py>=cv.height)continue;let p=(py*cv.width+px)*4;m[y][x]=.213*d[p]+.715*d[p+1]+.072*d[p+2]<z.q}return{z,n,m}}
-function masks(d){let z=d.z,w=Math.ceil(z.a/z.c),h=Math.ceil(z.d/z.c),o=Array.from({length:4},()=>Array.from({length:h},()=>Array(w).fill(false)));for(let iy=0;iy<d.n;iy++)for(let ix=0;ix<d.n;ix++){if(!d.m[iy][ix])continue;let x=(ix+.5-d.n/2)*z.c,y=(iy+.5-d.n/2)*z.c,q=[];if(x>z.a/2)q.push([1,z.a/(2*x)]);if(x<-z.a/2)q.push([3,-z.a/(2*x)]);if(y>z.a/2)q.push([2,z.a/(2*y)]);if(y<-z.a/2)q.push([0,-z.a/(2*y)]);if(!q.length)continue;q.sort((a,b)=>a[1]-b[1]);let[k,t]=q[0],dep=z.L*(1-t);if(dep<0||dep>z.d)continue;let u=(k==0||k==2)?x*t:y*t,px=Math.floor((u+z.a/2)/z.c),py=Math.floor(dep/z.c);if(px>=0&&px<w&&py>=0&&py<h)o[k][py][px]=true}return o}
-function paint(c,m,bg='#cfd3d6'){c.width=m[0].length;c.height=m.length;let g=c.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,c.width,c.height);g.fillStyle='#151719';m.forEach((r,y)=>r.forEach((v,x)=>v&&g.fillRect(x,y,1,1)))}function draw(){let d=D(),z=d.z,ms=masks(d);paint($('view'),d.m,'#fff');ms.forEach((m,i)=>paint($('p'+i),m));$('gapOut').textContent=z.gap+' мм';$('carriageOut').textContent=z.car+' мм';$('totalOut').textContent=z.L+' мм';$('xOut').textContent=z.dx+' мм';$('yOut').textContent=z.dy+' мм';$('cellOut').textContent=z.c+' мм';$('thrOut').textContent=z.q;$('housingOut').textContent=z.a+' × '+z.a+' мм';$('panelOut').textContent=z.a+' × '+z.d+' мм'}function path(m,z){let a=[];m.forEach((r,y)=>{let s=-1;for(let x=0;x<=r.length;x++){let on=x<r.length&&r[x];if(on&&s<0)s=x;if((!on||x==r.length)&&s>=0){let w=(x-s)*z.c;a.push(`M${s*z.c} ${y*z.c}h${w}v${z.c}h-${w}z`);s=-1}}});return a.join('')}function save(n,s,type){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type}));a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),400)}host.onclick=e=>{let i=e.target.dataset.svg??e.target.dataset.scad;if(i===undefined)return;i=+i;let d=D(),p=path(masks(d)[i],d.z);if(e.target.dataset.svg!==undefined)save(`wall-${i+1}.svg`,`<svg xmlns="http://www.w3.org/2000/svg" width="${d.z.a}mm" height="${d.z.d}mm" viewBox="0 0 ${d.z.a} ${d.z.d}"><path fill="black" d="${p}"/></svg>`,'image/svg+xml');else save(`wall-${i+1}.scad`,`linear_extrude(height=3) import(\"wall-${i+1}.svg\");`,'text/plain')};['body','depth','gap','carriage','x','y','field','cell','thr'].forEach(x=>$(x).addEventListener('input',draw));$('demo').onclick=demo;$('file').onchange=e=>{let f=e.target.files[0];if(!f)return;let a=new Image();a.onload=()=>{image=a;draw()};a.src=URL.createObjectURL(f)};demo();
-</script></body></html>
-<script>addEventListener('DOMContentLoaded',()=>{const btn=document.createElement('button');btn.textContent='Печать шаблонов 1:1';btn.style.marginTop='12px';document.querySelector('.facts').parentElement.append(btn);btn.onclick=()=>{const w=document.getElementById('body').value,d=document.getElementById('depth').value;let s=document.createElement('style');s.media='print';s.textContent=`@page{size:A4 landscape;margin:10mm}body{background:#fff!important;color:#000!important}body>*:not(main){display:none!important}main{padding:0!important;max-width:none!important}h1,.sub,.layout>aside,.layout>section>.card:first-child,.layout>section>.card:last-child,.layout>section>button{display:none!important}.layout{display:block!important}.layout>section{display:block!important}.layout>section>.card:nth-child(2){display:block!important;border:0!important;padding:0!important;background:#fff!important}.panels{grid-template-columns:repeat(2,${w}mm)!important;gap:8mm!important}.panel{break-inside:avoid}.panel h3{color:#000!important}.panel canvas{width:${w}mm!important;height:${d}mm!important;border:0!important;border:1px solid #000!important;image-rendering:pixelated!important}.actions{display:none!important}`;document.head.append(s);print();setTimeout(()=>s.remove(),1000)}})</script>
-<script>addEventListener('DOMContentLoaded',()=>{const field=document.getElementById('field');field.max=1500;field.addEventListener('change',()=>{if(+field.value>1500){field.value=1500;field.dispatchEvent(new Event('input',{bubbles:true}))}if(+field.value<180){field.value=180;field.dispatchEvent(new Event('input',{bubbles:true}))}})})</script>
-<script>addEventListener('DOMContentLoaded',()=>{const field=document.getElementById('field');field.addEventListener('input',e=>{const n=Number(field.value);if(n>1500)field.value=1500;else if(n&&n<180)field.value=180},true)})</script>
-<script>addEventListener('DOMContentLoaded',()=>{const host=document.getElementById('panels');function dark(d,w,x,y){return x>=0&&y>=0&&x<w&&y<d.length/w&&d[(y*w+x)*4]<80}function reinforce(c){const g=c.getContext('2d'),w=c.width,h=c.height,t=Math.min(2,Math.max(1,Math.floor(Math.min(w,h)/8)));g.fillStyle='#151719';g.fillRect(0,0,w,t);g.fillRect(0,h-t,w,t);g.fillRect(0,0,t,h);g.fillRect(w-t,0,t,h);let d=g.getImageData(0,0,w,h).data,seen=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let k=y*w+x;if(seen[k]||!dark(d,w,x,y))continue;let q=[[x,y]],part=[],touch=false;seen[k]=1;for(let p=0;p<q.length;p++){let[a,b]=q[p];part.push([a,b]);if(a<t||b<t||a>=w-t||b>=h-t)touch=true;for(const[nx,ny]of[[a+1,b],[a-1,b],[a,b+1],[a,b-1]]){let nk=ny*w+nx;if(nx>=0&&ny>=0&&nx<w&&ny<h&&!seen[nk]&&dark(d,w,nx,ny)){seen[nk]=1;q.push([nx,ny])}}}if(!touch){let best=part[0],side=0,dist=Infinity;for(const p of part){let ds=[p[1],w-1-p[0],h-1-p[1],p[0]];let m=Math.min(...ds),s=ds.indexOf(m);if(m<dist){dist=m;best=p;side=s}}g.fillStyle='#151719';if(side===0)g.fillRect(best[0]-Math.floor(t/2),0,t,best[1]+1);if(side===2)g.fillRect(best[0]-Math.floor(t/2),best[1],t,h-best[1]);if(side===3)g.fillRect(0,best[1]-Math.floor(t/2),best[0]+1,t);if(side===1)g.fillRect(best[0],best[1]-Math.floor(t/2),w-best[0],t);d=g.getImageData(0,0,w,h).data}}}function all(){document.querySelectorAll('.panel canvas').forEach(reinforce)}all();document.querySelectorAll('input').forEach(i=>i.addEventListener('input',all));function path(c,mm){let d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,a=[];for(let y=0;y<c.height;y++){let s=-1;for(let x=0;x<=c.width;x++){let on=x<c.width&&d[(y*c.width+x)*4]<80;if(on&&s<0)s=x;if((!on||x===c.width)&&s>=0){let z=(x-s)*mm;a.push(`M${s*mm} ${y*mm}h${z}v${mm}h-${z}z`);s=-1}}}return a.join('')}host.addEventListener('click',e=>{let id=e.target.dataset.svg??e.target.dataset.scad;if(id===undefined)return;e.stopImmediatePropagation();let i=+id,c=document.getElementById('p'+i),mm=+document.getElementById('cell').value,w=+document.getElementById('body').value,h=+document.getElementById('depth').value,p=path(c,mm),name=`wall-${i+1}`;let text=e.target.dataset.svg!==undefined?`<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}"><path fill="black" d="${p}"/></svg>`:`linear_extrude(height=3) import(\"${name}.svg\");`,type=e.target.dataset.svg!==undefined?'image/svg+xml':'text/plain',a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name+(e.target.dataset.svg!==undefined?'.svg':'.scad');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)},true)})</script>
-<script>addEventListener('DOMContentLoaded',()=>{const host=document.getElementById('panels');function rebuild(){const src=document.getElementById('view'),id=src.getContext('2d').getImageData(0,0,src.width,src.height).data,n=src.width,a=+document.getElementById('body').value,d=+document.getElementById('depth').value,c=+document.getElementById('cell').value,L=+document.getElementById('gap').value+ +document.getElementById('carriage').value,w=Math.ceil(a/c),h=Math.ceil(d/c),out=Array.from({length:4},()=>Array.from({length:h},()=>Array(w).fill(false)));for(let iy=0;iy<n;iy++)for(let ix=0;ix<n;ix++){if(id[(iy*n+ix)*4]>80)continue;let x=(ix+.5-n/2)*c,y=(iy+.5-n/2)*c,q=[];if(x>a/2)q.push([1,a/(2*x)]);if(x<-a/2)q.push([3,-a/(2*x)]);if(y>a/2)q.push([2,a/(2*y)]);if(y<-a/2)q.push([0,-a/(2*y)]);if(!q.length)continue;q.sort((r,s)=>r[1]-s[1]);let[k,t]=q[0],z=L*(1-t);if(z<0||z>d)continue;let u=(k==0||k==2)?x*t:y*t,px=Math.floor((u+a/2)/c),py=Math.floor(z/c);if(px>=0&&px<w&&py>=0&&py<h)out[k][py][px]=true}out.forEach((m,i)=>{let can=document.getElementById('p'+i),g=can.getContext('2d');can.width=w;can.height=h;g.fillStyle='#cfd3d6';g.fillRect(0,0,w,h);g.fillStyle='#151719';m.forEach((r,y)=>r.forEach((v,x)=>v&&g.fillRect(x,y,1,1));let seen=new Uint8Array(w*h),bad=false;for(let y=0;y<h;y++)for(let x=0;x<w;x++){let p=y*w+x;if(seen[p]||!m[y][x])continue;let q=[[x,y]],touch=false;seen[p]=1;for(let z=0;z<q.length;z++){let[X,Y]=q[z];if(X==0||Y==0||X==w-1||Y==h-1)touch=true;for(const[NX,NY]of[[X+1,Y],[X-1,Y],[X,Y+1],[X,Y-1]]){let k=NY*w+NX;if(NX>=0&&NY>=0&&NX<w&&NY<h&&!seen[k]&&m[NY][NX]){seen[k]=1;q.push([NX,NY])}}}if(!touch)bad=true}can.parentElement.style.outline=bad?'3px solid #ef5350':'none';can.parentElement.title=bad?'Есть висящий фрагмент: нужен другой рисунок или положение LED.':'Все тёмные области соединены с краем панели.'})}rebuild();document.querySelectorAll('input').forEach(x=>x.addEventListener('input',rebuild))})</script>
-<script>addEventListener('DOMContentLoaded',()=>{const scene=document.querySelector('.scene'),x=document.getElementById('x'),y=document.getElementById('y'),field=document.getElementById('field');let drag=null;scene.style.cursor='grab';scene.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,ox:+x.value,oy:+y.value};scene.setPointerCapture(e.pointerId);scene.style.cursor='grabbing'});scene.addEventListener('pointermove',e=>{if(!drag)return;const r=scene.getBoundingClientRect(),scale=+field.value/r.width,nx=Math.max(-120,Math.min(120,Math.round(drag.ox+(e.clientX-drag.x)*scale))),ny=Math.max(-120,Math.min(120,Math.round(drag.oy+(e.clientY-drag.y)*scale)));x.value=nx;y.value=ny;x.dispatchEvent(new Event('input',{bubbles:true}));y.dispatchEvent(new Event('input',{bubbles:true}))});function end(e){if(!drag)return;drag=null;scene.style.cursor='grab';try{scene.releasePointerCapture(e.pointerId)}catch{}}scene.addEventListener('pointerup',end);scene.addEventListener('pointercancel',end)})</script>
-<script>addEventListener('DOMContentLoaded',()=>{const scene=document.querySelector('.scene'),x=document.getElementById('x'),y=document.getElementById('y'),field=document.getElementById('field'),cell=document.getElementById('cell');function cap(){const needed=Math.ceil((+field.value/750)*2)/2;if(+cell.value<needed)cell.value=needed}cap();[field,cell].forEach(el=>el.addEventListener('input',cap,true));let s=null,last=0;scene.addEventListener('pointerdown',e=>{e.stopImmediatePropagation();s={px:e.clientX,py:e.clientY,x:+x.value,y:+y.value,id:e.pointerId};scene.setPointerCapture(e.pointerId);scene.style.cursor='grabbing'},true);scene.addEventListener('pointermove',e=>{e.stopImmediatePropagation();if(!s)return;const now=performance.now();if(now-last<75)return;last=now;const r=scene.getBoundingClientRect(),k=+field.value/r.width;x.value=Math.max(-120,Math.min(120,Math.round(s.x+(e.clientX-s.px)*k)));y.value=Math.max(-120,Math.min(120,Math.round(s.y+(e.clientY-s.py)*k)));x.dispatchEvent(new Event('input',{bubbles:true}));y.dispatchEvent(new Event('input',{bubbles:true}))},true);function end(e){e.stopImmediatePropagation();if(!s)return;s=null;scene.style.cursor='grab';try{scene.releasePointerCapture(e.pointerId)}catch{}}scene.addEventListener('pointerup',end,true);scene.addEventListener('pointercancel',end,true)})</script>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShadowPainter — настенный светильник</title>
+  <link rel="stylesheet" href="shadowpainter.css">
+  <script defer src="shadow-model.js"></script>
+  <script defer src="shadow-view.js"></script>
+  <script defer src="shadow-stl.js"></script>
+  <script defer src="shadow-app.js"></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <div>
+        <p class="eyebrow">Проектор теней</p>
+        <h1>ShadowPainter</h1>
+      </div>
+      <span class="masthead-note">Настенный светильник · 4 сменные панели</span>
+    </header>
+
+    <div class="workspace">
+      <section class="preview-card" aria-labelledby="preview-title">
+        <div class="stage-head">
+          <h2 id="preview-title">Проекция на стене</h2>
+          <div class="switch" aria-label="Ракурс">
+            <button type="button" id="front" aria-pressed="false">Спереди</button>
+            <button type="button" id="angle" aria-pressed="true">Под углом</button>
+          </div>
+        </div>
+        <div class="stage" id="stage">
+          <canvas id="view" aria-label="3D-предпросмотр светильника и проекции"></canvas>
+          <canvas id="fallback" hidden aria-label="Предпросмотр проекции спереди"></canvas>
+          <span class="stage-message" id="stageMessage" role="status">Строим проекцию…</span>
+        </div>
+        <div class="stage-controls">
+          <div class="switch" id="dragMode" aria-label="Действие при перетаскивании">
+            <button type="button" id="orbit" aria-pressed="true">Вращать вид</button>
+            <button type="button" id="move" aria-pressed="false">Двигать рисунок</button>
+          </div>
+          <label class="zoom" for="zoom">Масштаб вида
+            <input id="zoom" type="range" min="0.75" max="2.5" step="0.05" value="1">
+          </label>
+        </div>
+        <p class="stage-note" id="stageNote">Центральную тень отбрасывает задняя стенка корпуса. Используйте «Двигать рисунок» для подбора положения.</p>
+      </section>
+
+      <aside class="settings" aria-label="Настройки светильника">
+        <section>
+          <h2>Рисунок</h2>
+          <div class="source-row">
+            <label class="file-button" for="file">Загрузить фото</label>
+            <input id="file" class="visually-hidden" type="file" accept="image/*" aria-describedby="sourceName">
+            <button type="button" id="demo">Демо</button>
+          </div>
+          <p class="file-name" id="sourceName" role="status">Бабочка</p>
+          <label class="field" for="polarity">Тёмные области
+            <select id="polarity">
+              <option value="light">Становятся светом</option>
+              <option value="shadow">Остаются тенью</option>
+            </select>
+          </label>
+          <label class="check" for="invert">
+            <input id="invert" type="checkbox">
+            Инвертировать прорези в поле рисунка
+          </label>
+          <label class="field" for="thr">Контраст <output id="thrOut"></output>
+            <input id="thr" type="range" min="20" max="235" value="128">
+          </label>
+          <label class="field" for="field">Поле рисунка, мм
+            <input id="field" type="number" min="180" max="1500" value="1080">
+          </label>
+          <div class="two-fields">
+            <label class="field" for="x">Смещение X <output id="xOut"></output>
+              <input id="x" type="range" min="-120" max="120" value="0">
+            </label>
+            <label class="field" for="y">Смещение Y <output id="yOut"></output>
+              <input id="y" type="range" min="-120" max="120" value="0">
+            </label>
+          </div>
+        </section>
+
+        <section>
+          <h2>Корпус и свет</h2>
+          <div class="two-fields">
+            <label class="field" for="body">Квадрат, мм
+              <input id="body" type="number" min="50" max="220" value="120">
+            </label>
+            <label class="field" for="depth">Глубина, мм
+              <input id="depth" type="number" min="30" max="180" value="80">
+            </label>
+          </div>
+          <label class="field" for="gap">Зазор до стены <output id="gapOut"></output>
+            <input id="gap" type="range" min="30" max="50" value="40">
+          </label>
+          <label class="field" for="carriage">LED от задней стенки <output id="carriageOut"></output>
+            <input id="carriage" type="range" min="8" max="77" value="32">
+          </label>
+          <div class="two-fields">
+            <label class="field" for="thickness">Толщина, мм
+              <input id="thickness" type="number" min="0.35" max="6" step="0.05" value="0.8">
+            </label>
+            <label class="field" for="color">Цвет LED
+              <input id="color" type="color" value="#ff9560">
+            </label>
+          </div>
+          <label class="check" for="frontLid">
+            <input id="frontLid" type="checkbox" checked>
+            Передняя крышка
+          </label>
+          <label class="check" for="rearPlate">
+            <input id="rearPlate" type="checkbox" checked>
+            Задняя стенка со стороны стены
+          </label>
+          <details>
+            <summary>Резкость и детализация</summary>
+            <label class="field" for="radius">Радиус LED <output id="radiusOut"></output>
+              <input id="radius" type="range" min="0" max="4" step="0.05" value="0.55">
+            </label>
+            <label class="field" for="cell">Шаг сетки <output id="cellOut"></output>
+              <input id="cell" type="range" min="0.22" max="2.02" step="0.1" value="0.22">
+            </label>
+          </details>
+        </section>
+      </aside>
+
+      <section class="fabrication" aria-labelledby="panels-title">
+        <div class="fabrication-head">
+          <div>
+            <h2 id="panels-title">Панели для изготовления</h2>
+            <p id="panelSize"></p>
+          </div>
+          <button type="button" id="print" disabled>Печать шаблонов 1:1</button>
+        </div>
+        <div class="panels" id="panels"></div>
+        <p class="stage-note">Тёмное — материал панели. Светлое — вырез. Красные метки показывают отдельные фрагменты на сетке.</p>
+        <details class="print-profile">
+          <summary>Подготовка к FDM-печати</summary>
+          <div class="profile-controls">
+            <label class="field" for="lineWidth">Ширина линии, мм
+              <input id="lineWidth" type="number" min="0.2" max="1.2" step="0.01" value="0.45">
+            </label>
+            <label class="field" for="lines">Цель по ширине материала
+              <select id="lines">
+                <option value="0">Без проверки ширины</option>
+                <option value="1">Одна линия</option>
+                <option value="2" selected>Две линии</option>
+                <option value="3">Три линии</option>
+              </select>
+            </label>
+          </div>
+          <p class="stage-note" id="profileHint"></p>
+          <div class="gauge">
+            <button type="button" id="gauge">Пробник пазов STL</button>
+            <p class="stage-note" id="gaugeHint"></p>
+          </div>
+        </details>
+      </section>
+    </div>
+  </main>
+  <div id="printSheets" aria-hidden="true"></div>
+</body>
+</html>
