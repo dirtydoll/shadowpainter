@@ -14,7 +14,7 @@
   uniform vec4 body; // half inner width, depth, gap, thickness
   uniform float led, radius, span;
   uniform vec3 lightColor;
-  uniform bool frontLid, rearPlate;
+  uniform bool frontLid, rearPlate, aimed;
   out vec4 result;
 
   vec3 planeNormal(int side) {
@@ -32,16 +32,25 @@
 
   bool materialAt(vec3 p, vec3 normal, int side) {
     vec3 along = vec3(normal.y, -normal.x, 0.0);
-    float u = dot(p, along) / (body.x * 2.0 + body.w) + 0.5;
-    float v = (p.z - body.z) / body.y;
-    return u >= 0.0 && u <= 1.0 && v >= 0.0 && v <= 1.0 &&
-      texture(stock, vec3(u, v, float(side))).r > 0.5;
+    float width = body.x * 2.0 + body.w;
+    float pivot = body.x + body.w;
+    float tangent = dot(p, along);
+    float depth = p.z - body.z;
+    if (tangent + pivot < 0.0 || tangent + pivot > width || depth < 0.0 || depth > body.y) return false;
+    if (aimed) {
+      float ratio = (body.x + body.w * 0.5) / dot(p, normal);
+      tangent *= ratio;
+      depth = led + (depth - led) * ratio;
+    }
+    float u = (tangent + pivot) / width;
+    float v = depth / body.y;
+    return u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0 || texture(stock, vec3(u, v, float(side))).r > 0.5;
   }
 
   float transmittance(vec3 source, vec3 wall) {
     vec3 ray = wall - source;
-    vec2 rear = (source + ray * (1.0 - body.z / source.z)).xy;
-    if (rearPlate && max(abs(rear.x), abs(rear.y)) <= body.x + body.w) return 0.0;
+    vec2 rear = (source + ray * (1.0 - (body.z + 2.0) / source.z)).xy;
+    if (rearPlate && max(abs(rear.x), abs(rear.y)) <= body.x + body.w + 2.5) return 0.0;
     for (int side = 0; side < 4; side++) {
       vec3 normal = planeNormal(side);
       if (dot(ray, normal) <= 0.0) continue;
@@ -115,7 +124,7 @@
     }
     float wallDistance = origin.z / -ray.z;
     if (rearPlate) {
-      boxHit(origin, ray, vec3(0, 0, body.z - 1.5), vec3(r, r, 1.5), vec3(0.11, 0.129, 0.151), nearest, color);
+      boxHit(origin, ray, vec3(0, 0, body.z - 0.5), vec3(r + 2.5, r + 2.5, 2.5), vec3(0.11, 0.129, 0.151), nearest, color);
     }
     if (frontLid) {
       boxHit(origin, ray, vec3(0, 0, end + 2.0), vec3(r + 2.5, r + 2.5, 2.0), vec3(0.14, 0.16, 0.184), nearest, color);
@@ -149,7 +158,7 @@
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
     const uniform = Object.fromEntries(["stock", "pixels", "angle", "body", "led", "radius", "span", "lightColor",
-      "frontLid", "rearPlate"]
+      "frontLid", "rearPlate", "aimed"]
       .map(name => [name, gl.getUniformLocation(program, name)]));
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
@@ -186,6 +195,7 @@
       gl.uniform3fv(uniform.lightColor, s.color);
       gl.uniform1i(uniform.frontLid, s.frontLid ? 1 : 0);
       gl.uniform1i(uniform.rearPlate, s.rearPlate ? 1 : 0);
+      gl.uniform1i(uniform.aimed, s.aimed ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
   }
@@ -206,7 +216,7 @@
         const index = (row * width + col) * 4;
         const extent = Math.max(Math.abs(x), Math.abs(y));
         const box = s.frontLid ? extent < s.body / 2 + s.thickness + 2.5
-          : (s.rearPlate && extent < s.body / 2 + s.thickness) ||
+          : (s.rearPlate && extent < s.body / 2 + s.thickness + 2.5) ||
             (extent >= s.body / 2 && extent < s.body / 2 + s.thickness);
         const emitter = !s.frontLid && Math.hypot(x, y) < 3;
         const flux = 720000 * z / (x * x + y * y + z * z) ** 1.5;

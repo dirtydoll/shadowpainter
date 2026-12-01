@@ -8,6 +8,7 @@
   <script defer src="shadow-model.js"></script>
   <script defer src="shadow-view.js"></script>
   <script defer src="shadow-stl.js"></script>
+  <script defer src="shadow-zip.js"></script>
   <script defer src="shadow-app.js"></script>
 </head>
 <body>
@@ -79,17 +80,32 @@
               <input id="y" type="range" min="-120" max="120" value="0">
             </label>
           </div>
+          <div class="source-row">
+            <button type="button" id="autoPlace">Подобрать положение</button>
+            <button type="button" id="undoPlace" hidden>Вернуть</button>
+          </div>
+          <p class="file-name" id="placeStatus" role="status" hidden></p>
         </section>
 
         <section>
           <h2>Корпус и свет</h2>
+          <p class="file-name" id="formatSummary"></p>
+          <label class="check" for="customFormat">
+            <input id="customFormat" type="checkbox">
+            Настроить свой размер панелей
+          </label>
+          <div class="format-controls" id="formatControls" hidden>
           <div class="two-fields">
-            <label class="field" for="body">Квадрат, мм
+            <label class="field" for="body">Ширина панели, мм
               <input id="body" type="number" min="50" max="220" value="120">
             </label>
             <label class="field" for="depth">Глубина, мм
               <input id="depth" type="number" min="30" max="180" value="80">
             </label>
+          </div>
+          <label class="field" for="thickness">Толщина панели, мм
+            <input id="thickness" type="number" min="0.35" max="6" step="0.05" value="2">
+          </label>
           </div>
           <label class="field" for="gap">Зазор до стены <output id="gapOut"></output>
             <input id="gap" type="range" min="30" max="50" value="40">
@@ -97,14 +113,15 @@
           <label class="field" for="carriage">LED от задней стенки <output id="carriageOut"></output>
             <input id="carriage" type="range" min="8" max="77" value="32">
           </label>
-          <div class="two-fields">
-            <label class="field" for="thickness">Толщина, мм
-              <input id="thickness" type="number" min="0.35" max="6" step="0.05" value="0.8">
-            </label>
-            <label class="field" for="color">Цвет LED
-              <input id="color" type="color" value="#ff9560">
-            </label>
-          </div>
+          <label class="field" for="color">Цвет LED
+            <input id="color" type="color" value="#ff9560">
+          </label>
+          <label class="field" for="channel">Прорези
+            <select id="channel">
+              <option value="aimed">По лучу · STL</option>
+              <option value="straight">Прямые · SVG / STL</option>
+            </select>
+          </label>
           <label class="check" for="frontLid">
             <input id="frontLid" type="checkbox" checked>
             Передняя крышка
@@ -131,10 +148,14 @@
             <h2 id="panels-title">Панели для изготовления</h2>
             <p id="panelSize"></p>
           </div>
-          <button type="button" id="print" disabled>Печать шаблонов 1:1</button>
+          <div class="fabrication-actions">
+            <button type="button" id="kit" disabled>Скачать комплект ZIP</button>
+            <button type="button" id="print" disabled>Печать 1:1</button>
+          </div>
         </div>
         <div class="panels" id="panels"></div>
-        <p class="stage-note">Тёмное — материал панели. Светлое — вырез. Красные метки показывают отдельные фрагменты на сетке.</p>
+        <p class="stage-note" id="kitStatus" role="status" hidden></p>
+        <p class="stage-note" id="panelLegend"></p>
         <details class="print-profile">
           <summary>Подготовка к FDM-печати</summary>
           <div class="profile-controls">
@@ -151,6 +172,9 @@
             </label>
           </div>
           <p class="stage-note" id="profileHint"></p>
+          <label class="field" for="slotGap">Суммарный зазор паза, мм
+            <input id="slotGap" type="number" min="0.1" max="0.8" step="0.05" value="0.3">
+          </label>
           <div class="gauge">
             <button type="button" id="gauge">Пробник пазов STL</button>
             <p class="stage-note" id="gaugeHint"></p>
